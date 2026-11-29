@@ -1,6 +1,6 @@
 // Records, conference standings with tiebreakers, and the RPI.
 
-import { pct, hashStr } from './util.js?v=20261123151918';
+import { pct, hashStr } from './util.js?v=20261128214459';
 
 export const isFinal = g => g.final && g.homeR != null && g.awayR != null;
 export const winnerOf = g => (g.homeR > g.awayR ? g.home : g.away);
@@ -110,7 +110,57 @@ export function quadOf(rank, loc, teamCount = 300) {
   const i = cuts.findIndex(c => rank <= c);
   return i < 0 ? 4 : i + 1;
 }
-export function quadrants(season, r = rpi(season), filter = null) {
+// The selection index: the RPI, or the KPI when settings.index is 'kpi'.
+// Both come back in the same shape, the index value in `rpi`.
+export const indexName = season => (usesKpi(season) ? 'KPI' : 'RPI');
+export function rating(season, filter = null) {
+  return usesKpi(season) ? kpi(season, filter) : rpi(season, filter);
+}
+
+// The KPI (Kevin Pauga Index; the owner's ask, Nov. 2026): every match is
+// worth -1 to +1 by how good the opponent is, where it was played and the
+// margin, and a team's KPI is the average. A win is worth 0.25 to 0.85 (more
+// against a better opponent), a loss -0.25 to -0.85 (worse against a weaker
+// one), a tie in between; an away result counts 0.05 better and a home one
+// 0.05 worse; the margin adds up to 0.1 either way (tanh over KPI_MARGIN, so
+// a blowout doesn't count much more than a solid win). Opponent strength is
+// the RPI's: 2/3 its winning percentage (not counting matchs against the
+// team) and 1/3 its opponents'. Comes back in the RPI's shape (value in
+// `rpi`, plus `kpi`, `rank`, `sosRank`, `best`, `worst`).
+export const KPI_MARGIN = 1.5;
+export const usesKpi = season => season?.settings?.index === 'kpi';
+const kpiResult = (g, t) => (winnerOf(g) === t ? 'W' : 'L');
+export function kpi(season, filter = null) {
+  const base = rpi(season, filter);
+  const games = season.games.filter(g => isFinal(g) && (!filter || filter(g)));
+  const teams = Object.keys(season.teams);
+  const wl = {}, vs = {};
+  for (const t of teams) { wl[t] = { w: 0, n: 0 }; vs[t] = {}; }
+  for (const g of games) for (const [t, o] of [[g.home, g.away], [g.away, g.home]]) {
+    if (!wl[t]) continue;
+    const x = { W: 1, T: 0.5, L: 0 }[kpiResult(g, t)];
+    wl[t].n++; wl[t].w += x;
+    const v = (vs[t][o] ||= { w: 0, n: 0 }); v.n++; v.w += x;
+  }
+  const wpEx = (o, t) => { const a = wl[o]; if (!a) return 0.5; const v = vs[o][t] || { w: 0, n: 0 }; return a.n - v.n > 0 ? (a.w - v.w) / (a.n - v.n) : 0.5; };
+  const vals = Object.fromEntries(teams.map(t => [t, []]));
+  for (const g of games) for (const [t, o, me, them] of [[g.home, g.away, g.homeR, g.awayR], [g.away, g.home, g.awayR, g.homeR]]) {
+    if (!vals[t] || !season.teams[o]) continue;
+    const S = (2 * wpEx(o, t) + (base[o]?.owp ?? 0.5)) / 3, res = kpiResult(g, t);
+    const loc = g.site ? (g.site === t ? 'h' : 'a') : g.neutral ? 'n' : g.home === t ? 'h' : 'a';
+    const v = (res === 'W' ? 0.25 + 0.6 * S : res === 'L' ? -0.25 - 0.6 * (1 - S) : 0.6 * (S - 0.5)) + (loc === 'a' ? 0.05 : loc === 'h' ? -0.05 : 0) + 0.1 * Math.tanh((me - them) / KPI_MARGIN);
+    vals[t].push(Math.max(-1, Math.min(1, v)));
+  }
+  const out = {};
+  for (const t of teams) {
+    const l = vals[t], k = l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
+    out[t] = { ...base[t], kpi: k, rpi: k, rpiValue: base[t].rpi, rpiRank: base[t].rank, rank: undefined, games: l.length, best: l.length ? Math.max(...l) : 0, worst: l.length ? Math.min(...l) : 0 };
+  }
+  teams.filter(t => out[t].games).sort((a, b) => out[b].kpi - out[a].kpi || a.localeCompare(b)).forEach((t, i) => { out[t].rank = i + 1; });
+  return out;
+}
+
+export function quadrants(season, r = rating(season), filter = null) {
   const teams = Object.keys(season.teams), n = teams.length;
   const out = {};
   for (const t of teams) out[t] = { q: quadOf(r[t]?.rank, 'home', n), rec: [0, 1, 2, 3].map(() => ({ w: 0, l: 0 })) };
@@ -201,7 +251,7 @@ function breakTie(season, conf, group, others, r, why) {
 
 // Conference table, best first, with games-back. Each row's `tb` says which
 // tiebreaker placed it, when it was tied.
-export function confStandings(season, conf, recs = records(season), r = rpi(season)) {
+export function confStandings(season, conf, recs = records(season), r = rating(season)) {
   const teams = Object.values(season.teams).filter(t => t.conference === conf).map(t => t.school);
   const cp = t => pct(recs[t].cw, recs[t].cl);
   const groups = [];
@@ -237,7 +287,7 @@ export function regularSeasonDone(season) {
 
 // Regular-season champions: every team tied for the best conference winning
 // percentage shares the title (a commissioner override names one champion).
-export function regSeasonChamps(season, conf, recs = records(season, g => g.type === 'regular'), r = rpi(season, g => g.type === 'regular')) {
+export function regSeasonChamps(season, conf, recs = records(season, g => g.type === 'regular'), r = rating(season, g => g.type === 'regular')) {
   if (isIndependent(conf)) return [];
   if (season.overrides?.regChamps?.[conf]) return [season.overrides.regChamps[conf]];
   const st = confStandings(season, conf, recs, r);

@@ -16,8 +16,8 @@
 // settings, so they carry into later seasons), remove added voters, and
 // edit any published poll.
 
-import { rng, normal, hashStr, clamp } from './util.js?v=20261123151918';
-import { records, rpi, isFinal, winnerOf } from './standings.js?v=20261123151918';
+import { rng, normal, hashStr, clamp } from './util.js?v=20261128214459';
+import { records, rpi, isFinal, winnerOf, rating, indexName } from './standings.js?v=20261128214459';
 
 export const DEFAULT_POLL_SIZE = 15;
 export const POLL_SIZES = [10, 15, 20, 25];
@@ -188,7 +188,7 @@ export function resumeScores(season, power, filter = null) {
 // The pieces every voter looks at, through `week`.
 function pollInputs(season, week) {
   const filter = g => g.week <= week;
-  const recs = records(season, filter), r = rpi(season, filter);
+  const recs = records(season, filter), r = rating(season, filter);
   const teams = Object.keys(season.teams);
   const power = powerRatings(season, filter);
   const res = resumeScores(season, power, filter);
