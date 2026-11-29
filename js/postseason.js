@@ -13,10 +13,10 @@
 // supers and mcws. The format is locked into the season when the field is
 // announced.
 
-import { blankGame, DAY_ORDER } from './schedule.js?v=20261128214459';
-import { sameConf, records, rpi, confStandings, conferences, isFinal, winnerOf, loserOf, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, rating, indexName } from './standings.js?v=20261128214459';
-import { generatePoll } from './polls.js?v=20261128214459';
-import { hashStr } from './util.js?v=20261128214459';
+import { blankGame, DAY_ORDER } from './schedule.js?v=20261128230708';
+import { sameConf, records, rpi, confStandings, conferences, isFinal, winnerOf, loserOf, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, rating, indexName } from './standings.js?v=20261128230708';
+import { generatePoll } from './polls.js?v=20261128230708';
+import { hashStr } from './util.js?v=20261128230708';
 
 // ---------- tournament format ----------
 
