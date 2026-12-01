@@ -166,7 +166,8 @@ include this repo.)
   match is worth -1 to +1 by opponent strength, site and margin
   (`KPI_MARGIN`), averaged. It has a Rankings tab, and Settings can make it
   the selection index (`settings.index` 'kpi', `usesKpi`; `rating()` then
-  returns it, the committee keeping its tiers). Volleyball's ranking code goes through `rating(season)` and `indexName(season)` for this (the RPI unless the KPI is picked).
+  returns it, the committee keeping its tiers). Otherwise it's a Tier 2
+  criterion of the committee (`kpiRank` in `committeeSheet`, the owner's ask). Volleyball's ranking code goes through `rating(season)` and `indexName(season)` for this (the RPI unless the KPI is picked).
 
 ## Before every commit
 
