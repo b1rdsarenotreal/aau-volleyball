@@ -20,8 +20,8 @@
 // The rest (NYU, Brandeis, Johns Hopkins, MIT, Caltech, UC Santa Cruz, McGill,
 // Toronto) are estimates from each program's usual level.
 
-import { DEFAULT_LOGOS } from './logo-import.js?v=20261201011853';
-import { MEN_CONFERENCES, MEN_TEAMS, MEN_COACHES } from './data-men.js?v=20261201011853';
+import { DEFAULT_LOGOS } from './logo-import.js?v=20261203201320';
+import { MEN_CONFERENCES, MEN_TEAMS, MEN_COACHES } from './data-men.js?v=20261203201320';
 
 export const START_YEAR = 2030;
 
