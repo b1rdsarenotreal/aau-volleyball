@@ -20,7 +20,12 @@ include this repo.)
   (serving and passing), DEF (blocking and digging). OVR = 0.4/0.3/0.3.
 - Postseason stages keep the MCS internal names: `regionals` = regionals
   (single elimination, 2–16 teams, Settings' Teams per regional; each
-  team with a regional seed 1–N shown inside its regional), `supers` = super regionals (one match between two
+  team with a regional seed 1–N shown inside its regional; a regional of 5
+  or more takes two weeks, `twoWeekRegionals`: each early match at the
+  court of the highest seed in its group, four or three with a bye, and
+  the last two rounds the next week at the court of the highest seed still
+  in it, `regionalHost`, `ev.podHosts`, the owner's rule, Dec. 2026; a
+  smaller one plays at its top seed's court in one week), `supers` = super regionals (one match between two
   regional winners), `mcws` = the Final Four. The owner chose the names
   Regional and Super Regional. User-facing text never says MCWS, series,
   innings, runs or hits.

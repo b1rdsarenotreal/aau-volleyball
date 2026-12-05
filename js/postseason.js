@@ -13,18 +13,18 @@
 // supers and mcws. The format is locked into the season when the field is
 // announced.
 
-import { blankGame, DAY_ORDER } from './schedule.js?v=20261204232705';
-import { sameConf, records, rpi, confStandings, conferences, isFinal, winnerOf, loserOf, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, rating, indexName, kpi, usesKpi } from './standings.js?v=20261204232705';
-import { generatePoll } from './polls.js?v=20261204232705';
-import { hashStr } from './util.js?v=20261204232705';
-import { resolveRef as cbResolve, condState as cbCond, bracketChampion as cbChampion, BYE as CB_BYE, refText as cbRefText } from './custom-bracket.js?v=20261204232705';
+import { blankGame, DAY_ORDER } from './schedule.js?v=20261204235008';
+import { sameConf, records, rpi, confStandings, conferences, isFinal, winnerOf, loserOf, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, rating, indexName, kpi, usesKpi } from './standings.js?v=20261204235008';
+import { generatePoll } from './polls.js?v=20261204235008';
+import { hashStr } from './util.js?v=20261204235008';
+import { resolveRef as cbResolve, condState as cbCond, bracketChampion as cbChampion, BYE as CB_BYE, refText as cbRefText } from './custom-bracket.js?v=20261204235008';
 
 // ---------- tournament format ----------
 
 // Default: four regionals of eight, each seeded 1–8 and hosted by one of the
 // top four national seeds; the regional winners go straight to the Final Four
 // (1 v 4 and 2 v 3 by the hosts' national seeds).
-export const DEFAULT_NCAA = { regionals: 4, perRegional: 8, wsSize: 4 };
+export const DEFAULT_NCAA = { regionals: 4, perRegional: 8, wsSize: 4, podHosts: true };
 export const OLD_DEFAULT_NCAA = { regionals: 8, perRegional: 4, wsSize: 4 };
 // `regionals: 0` means no regionals: the whole field (wsSize teams, 2 to 8)
 // plays single elimination at the finals site, the top seeds getting byes
@@ -35,7 +35,9 @@ export const fieldSize = cfg => (noRegionals(cfg) ? cfg.wsSize : cfg.regionals *
 export const hasSupers = cfg => !noRegionals(cfg) && cfg.regionals === cfg.wsSize * 2;
 
 export function ncaaConfig(season) {
-  return { ...DEFAULT_NCAA, ...(season.post?.cfg || season.settings?.ncaa || {}) };
+  // A field announced before the regional host rule keeps its one-week regionals.
+  const c = season.post?.cfg;
+  return c ? { ...DEFAULT_NCAA, podHosts: false, ...c } : { ...DEFAULT_NCAA, ...(season.settings?.ncaa || {}) };
 }
 
 // A team's seed inside its regional, 1 to the regional's size.
@@ -84,16 +86,20 @@ export function formatSummary(cfg) {
   const site = cfg.perRegional === 2 ? 'one match' : `${cfg.perRegional}-team single elimination`;
   const sup = hasSupers(cfg) ? ` Regional winners pair off in ${cfg.regionals / 2} super regionals (the ${stageRoundName(cfg.regionals)}), one match hosted by the higher national seed.` : '';
   const ws = cfg.wsSize === 8 ? '8 teams at the finals site: quarterfinals, semifinals and the final' : 'the Final Four: semifinals and the national final';
-  return `<b>Format:</b> ${fieldSize(cfg)} teams in ${cfg.regionals} regionals of ${cfg.perRegional} (${site}, seeded 1–${cfg.perRegional}), hosted by the top ${cfg.regionals} national seeds.${sup} Then ${ws}. Every round is one best-of-five match.`;
+  return `<b>Format:</b> ${fieldSize(cfg)} teams in ${cfg.regionals} regionals of ${cfg.perRegional} (${site}, seeded 1–${cfg.perRegional}), ${twoWeekRegionals(cfg) ? `led by the top ${cfg.regionals} national seeds, ${podHostText(cfg.perRegional).replaceAll('field', 'court')}` : `hosted by the top ${cfg.regionals} national seeds`}.${sup} Then ${ws}. Every round is one best-of-five match.`;
 }
 
 // Weeks after the regular season, which runs weeks 1 to `regWeeks`.
 export function regWeeksOf(season) { return season.regWeeks ?? 14; }
+// Regionals of 5 or more (three rounds or more) take two weeks under the
+// regional host rule (regionalHost): the early rounds, then the last two.
+export const twoWeekRegionals = cfg => !!cfg.podHosts && !!cfg.regionals && Math.ceil(Math.log2(Math.max(2, cfg.perRegional))) >= 3;
 export function postWeeks(season) {
   const R = regWeeksOf(season), cfg = ncaaConfig(season);
   if (noRegionals(cfg)) return { conf: R + 1, mcws: R + 2 };
   const w = { conf: R + 1, regional: R + 2 };
   let n = R + 3;
+  if (twoWeekRegionals(cfg)) w.regional2 = n++; // the last two rounds
   if (hasSupers(cfg)) w.super = n++;
   w.mcws = n++;
   return w;
@@ -230,11 +236,16 @@ export function regionalFirstRound(size) {
   return [...byes, ...pairs];
 }
 
-function regionalNodes(size) {
+function regionalNodes(size, twoWeeks = false) {
   const nodes = endOn(singleElim(size), 'Sat');
   const last = Math.max(...nodes.map(n => +n.key.split('-')[0].slice(1)));
   for (const n of nodes) {
     const [r, k] = n.key.slice(1).split('-').map(Number);
+    if (twoWeeks && last >= 3) { // the early rounds one week, the last two the next, Friday and Saturday
+      const later = r > last - 2, pre = last - 2;
+      n.wk = later ? 1 : 0;
+      n.day = later ? ['Fri', 'Sat'][r - pre - 1] : (pre >= 2 ? ['Fri', 'Sat'] : ['Sat'])[r - 1] || 'Sat';
+    }
     // With 16 to a regional (four rounds) the last two are named.
     n.label = r === last && last >= 4 ? 'Regional final' : r === last - 1 && last >= 4 ? 'Regional semifinal' : `${['First', 'Second', 'Third', 'Fourth'][r - 1] || `Round ${r}`} round`;
     n.code = r === last ? 'Regional final' : `${n.label} · Match ${k}`;
@@ -462,6 +473,59 @@ export function ensureLayout(ev) {
 const nodeOf = (ev, k) => ev.nodes.find(n => n.key === k);
 const BYE = '__bye__';
 
+// ---------- regional hosts (the owner's rule, Dec. 2026) ----------
+// With home sites (`ev.podHosts`), a region's last two rounds are played the
+// week after the earlier ones at the field of the highest seed still in it,
+// picked once every team in those rounds is known. Each earlier match is at
+// the field of the highest seed in its group: the teams that meet on the way
+// to the last two rounds (four, or three with a bye, in a region of 9 to 16;
+// the two in the match in a region of 5 to 8).
+const roundOf = key => +(/^R(\d+)-/.exec(key)?.[1] || 1);
+const lastRoundOf = ev => Math.max(...ev.nodes.map(n => roundOf(n.key)));
+function seedsUnder(ev, node) {
+  const out = [];
+  for (const ref of [node?.a, node?.b]) {
+    if (!ref) continue;
+    if ('seed' in ref) { if (ref.seed < ev.seeds.length) out.push(ref.seed); }
+    else if (ref.w) out.push(...seedsUnder(ev, nodeOf(ev, ref.w)));
+  }
+  return out;
+}
+function groupHost(ev, node, stageFrom) {
+  let n = node;
+  while (roundOf(n.key) < stageFrom - 1) {
+    const up = ev.nodes.find(x => x.a?.w === n.key || x.b?.w === n.key);
+    if (!up) break;
+    n = up;
+  }
+  const s = seedsUnder(ev, n);
+  return s.length ? ev.seeds[Math.min(...s)] : null;
+}
+function stageHost(ev, stageFrom) {
+  if (ev.stageHost) return ev.stageHost;
+  const teams = [];
+  for (const n of ev.nodes.filter(x => roundOf(x.key) === stageFrom)) {
+    for (const ref of [n.a, n.b]) { const t = resolve(ev, ref); if (!t) return null; if (t !== BYE) teams.push(t); }
+  }
+  if (!teams.length) return null;
+  ev.stageHost = teams.reduce((b, t) => (ev.seeds.indexOf(t) < ev.seeds.indexOf(b) ? t : b));
+  return ev.stageHost;
+}
+// The school whose field a regional match is at under this rule; null while
+// the last two rounds wait for their teams; undefined when the rule is off.
+export function regionalHost(ev, node) {
+  if (!ev?.podHosts) return undefined;
+  const from = Math.max(1, lastRoundOf(ev) - 1);
+  return roundOf(node.key) >= from ? stageHost(ev, from) : groupHost(ev, node, from);
+}
+// How a region of `per` teams is hosted under the rule, in words.
+export function podHostText(per) {
+  const rounds = Math.ceil(Math.log2(Math.max(2, per)));
+  if (rounds <= 2) return "played at the top seed's field";
+  const pre = rounds - 2;
+  return `${pre === 1 ? "the first round at the higher seed's field" : `the first ${pre} rounds at the field of the highest seed in each group of four`}, then the last 2 rounds the week after at the field of the highest seed left`;
+}
+
 function resolve(ev, ref) {
   if (ev.kind === 'custom') { const t = cbResolve(ev, ref); return t === CB_BYE ? BYE : t; }
   if (!ref) return null;
@@ -534,7 +598,10 @@ function advanceEvent(season, ev, { type, week, name }) {
       if (a === BYE || b === BYE) { node.winner = a === BYE ? b : a; node.loser = BYE; changed = true; continue; }
       const ia = ev.seeds.indexOf(a), ib = ev.seeds.indexOf(b);
       let home = ia <= ib ? a : b, away = home === a ? b : a;
-      const hosted = ev.host && (home === ev.host || away === ev.host);
+      const regHost = regionalHost(ev, node);
+      if (regHost === null) continue; // the last two rounds wait for every team in them
+      if (regHost && away === regHost) [home, away] = [away, home];
+      const hosted = !regHost && ev.host && (home === ev.host || away === ev.host);
       if (hosted && away === ev.host) [home, away] = [away, home];
       // Game 2 of a series, and the "if necessary" game after a double-
       // elimination final, flip home and away. At a host's field the game is
@@ -543,9 +610,9 @@ function advanceEvent(season, ev, { type, week, name }) {
       if (flip) [home, away] = [away, home];
       const atHostAsVisitor = hosted && flip;
       const g = blankGame(season, {
-        type, week, day: node.day,
+        type, week: week + (node.wk || 0), day: node.day,
         order: node.t != null ? node.t : DAY_ORDER[node.day] + (type !== 'conf' && nextWeekGame(ev, node) ? 7 : 0) + (node.key === 'G6' ? 0.5 : 0) + (node.depth || 0) * 0.01,
-        home, away, neutral: !hosted || atHostAsVisitor, ...(atHostAsVisitor ? { site: ev.host } : {}), event: ev.id, node: node.key,
+        home, away, neutral: regHost ? home !== regHost : !hosted || atHostAsVisitor, ...(regHost ? (home !== regHost ? { site: regHost } : {}) : atHostAsVisitor ? { site: ev.host } : {}), event: ev.id, node: node.key,
         label: `${name} · ${node.label}`,
         ...(ev.kind === 'series' ? { series: ev.id, bestOf: 3 } : node.key[0] === 'F' && ev.kind === 'mcws' ? { series: `${ev.id}-finals`, bestOf: 3 } : {}),
       });
@@ -989,7 +1056,7 @@ export function lockField(season) {
   p.cfg = { ...DEFAULT_NCAA, ...(season.settings.ncaa || {}) };
   const field = [...p.field].sort((a, b) => a.seed - b.seed);
   p.regionals = pods(field, p.cfg.regionals, season).map((teams, i) => ({
-    id: `reg-${i + 1}`, kind: regionalKind(teams.length), seeds: teams, host: teams[0], nodes: regionalNodes(teams.length), champion: null,
+    id: `reg-${i + 1}`, kind: regionalKind(teams.length), seeds: teams, host: teams[0], ...(twoWeekRegionals(p.cfg) ? { podHosts: true } : {}), nodes: regionalNodes(teams.length, twoWeekRegionals(p.cfg)), champion: null,
     name: `${siteName(season, teams[0])} Regional`, path: i,
   }));
   uniqueSiteNames(p.regionals, 'Regional');
